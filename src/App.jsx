@@ -16,6 +16,7 @@ function App() {
   const [roomInput, setRoomInput] = useState("");
   const [roomId, setRoomId] = useState("");
   const [members, setMembers] = useState([]);
+  const [onlineCount, setOnlineCount] = useState(0);
   const [status, setStatus] = useState("home");
   const [notice, setNotice] = useState("");
   const [color, setColor] = useState(COLORS[0]);
@@ -34,7 +35,29 @@ function App() {
   }, []);
 
   const notify = (message) => { setNotice(message); window.setTimeout(() => setNotice(""), 3200); };
+  
+useEffect(() => {
+  if (!supabase) return;
 
+  const channel = supabase.channel("doodle-global-online");
+
+  channel.on("presence", { event: "sync" }, () => {
+    const users = channel.presenceState();
+    setOnlineCount(
+      Object.values(users).reduce((total, list) => total + list.length, 0)
+    );
+  });
+
+  channel.subscribe(async (status) => {
+    if (status === "SUBSCRIBED") {
+      await channel.track({ user_id: memberId });
+    }
+  });
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}, [memberId]);
   const fitCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -260,6 +283,7 @@ function App() {
 
   return <main className="app home-app">
     <nav className="topbar"><a className="brand" href="#"><span className="brand-mark"><Sparkles size={19}/></span>DoodleTogether<span className="brand-light">4you</span></a><span className="nav-note">A little more creative, together.</span><a className="nav-link" href="#how">How it works <span>↗</span></a></nav>
+    👥 {onlineCount} people online
     <section className="hero">
       <div className="hero-copy"><div className="pill"><span className="live-dot"/> 4 PEOPLE · 1 CANVAS · INFINITE IDEAS</div><h1>Good things<br/>happen when<br/>we <em>draw together.</em></h1><p className="hero-text">Meet a few friendly strangers or invite your favourite people. One shared canvas, four creative minds, and absolutely no pressure to be good at art.</p><div className="hero-cta"><button className="primary-btn" disabled={busy} onClick={randomMatch}><Shuffle size={17}/>{busy?"Finding artists…":"Find random artists"}</button><span className="cta-note">Jump into a room of up to 4</span></div><div className="or-line"><span/> OR JOIN YOUR PEOPLE <span/></div>
         <div className="room-actions"><button className="secondary-btn" disabled={busy} onClick={createPrivate}><Sparkles size={17}/> Create a room</button><div className="join-box"><input value={roomInput} onChange={e=>setRoomInput(e.target.value.toUpperCase().slice(0,6))} placeholder="ENTER CODE" maxLength={6}/><button onClick={joinPrivate} disabled={busy || roomInput.trim().length<4}>Join <span>→</span></button></div></div>
